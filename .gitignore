@@ -7,3 +7,4 @@ __pycache__/
 !/src/grid_dispatch/data/v1/
 /outputs/
 /experiments/results/
+/experiments/sessions/
