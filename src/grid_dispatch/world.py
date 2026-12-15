@@ -8,6 +8,7 @@ shortfall is shed at VOLL, and seeded trips happen.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -47,10 +48,25 @@ class Task:
     step: int = 4
 
     def forecast(self, now: int) -> tuple[np.ndarray, np.ndarray]:
-        """Demand and renewables as known at `now`: actuals before now, and forecasts that
-        move from the day-ahead value toward the actual as the hour approaches."""
-        w = np.clip((np.arange(H) - now) / FORECAST_HORIZON, 0, 1)
-        return self.demand + w * (self.demand_da - self.demand), self.renew + w * (self.renew_da - self.renew)
+        """Demand and renewables as known at `now`: actuals for hours that have run, and forecasts for the rest.
+
+        A forecast starts at the day-ahead value and gets more accurate over the last FORECAST_HORIZON hours,
+        along a random path (a Brownian bridge). Revisions can go the wrong way, so how a forecast has moved
+        says nothing about which way it will move next. The path is fixed per day: every player sees the same."""
+        return self._forecast(self.demand, self.demand_da, now), self._forecast(self.renew, self.renew_da, now)
+
+    @staticmethod
+    def _forecast(actual: np.ndarray, day_ahead: np.ndarray, now: int) -> np.ndarray:
+        n = FORECAST_HORIZON + 1
+        left = np.clip(np.arange(H) - now + 1, 0, n)   # updates still to come for each hour; 0 = it has run
+        error = day_ahead - actual
+        # seeded from the hidden actuals, so the path can't be recomputed from anything a player is shown
+        seed = hashlib.sha256(np.ascontiguousarray(actual, float).tobytes()).digest()
+        walk = np.random.default_rng(int.from_bytes(seed[:8], "little")).normal(0, n ** -0.5, (H, n)).cumsum(axis=1)
+        walk = np.hstack([np.zeros((H, 1)), walk])
+        bridge = walk - np.arange(n + 1) / n * walk[:, -1:]   # zero at both ends
+        noise = np.sqrt(np.mean(error**2)) * bridge[np.arange(H), left]
+        return np.maximum(actual + left / n * error + noise, 0)
 
 
 @dataclass
