@@ -129,6 +129,16 @@ uv run vf-eval grid_dispatch --env.agent.harness.id null --env.agent.runtime.typ
 # training days: add --env.taskset.tasks-path src/grid_dispatch/data/v1/train.jsonl
 ```
 
+## Play a day yourself
+
+```bash
+uv run python experiments/play_web.py      # then open http://localhost:8800
+```
+
+A browser version of the shift for the 5 hardest benchmarked days. You see what the AI sees (forecast, plant rules,
+the 3 `simulate` checks per step) and edit plants and the battery on a chart; the score appears when the day ends,
+next to the models' and the solver's. It runs the same simulator and scoring as the environment.
+
 ## Build more tasks
 
 ```bash

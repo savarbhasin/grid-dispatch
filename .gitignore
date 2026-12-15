@@ -8,3 +8,4 @@ __pycache__/
 /outputs/
 /experiments/results/
 /experiments/sessions/
+/experiments/web_sessions/

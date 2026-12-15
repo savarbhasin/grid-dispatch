@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid Dispatch — play a shift</title>
+<style>
+:root {
+  --bg:#0d1117; --panel:#151b23; --panel2:#1b232d; --line:#2a3340; --text:#e6edf3; --muted:#8b98a8;
+  --accent:#3fb9a0; --warn:#f0b429; --bad:#ff6161; --blue:#58a6ff; --ok:#3fb950;
+  --nuclear:#b388ff; --coal:#a3adb8; --cc:#58a6ff; --steam:#3fb9a0; --ct:#ff9f43;
+  --lbl:206px; --cell:26px;
+}
+* { box-sizing:border-box; }
+html,body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+button { font:inherit; color:inherit; cursor:pointer; }
+.num { font-variant-numeric:tabular-nums; }
+.muted { color:var(--muted); }
+
+/* header */
+header { display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:20; flex-wrap:wrap; }
+header h1 { font-size:16px; margin:0; font-weight:650; letter-spacing:.2px; }
+header h1 span { color:var(--accent); }
+.spacer { flex:1; }
+.btn { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:7px 14px; transition:background .12s,border-color .12s; }
+.btn:hover:not(:disabled) { background:#242e3a; border-color:#3a4656; }
+.btn:disabled { opacity:.45; cursor:not-allowed; }
+.btn.primary { background:var(--accent); border-color:var(--accent); color:#06231d; font-weight:650; }
+.btn.primary:hover:not(:disabled) { background:#4fd0b6; border-color:#4fd0b6; }
+.btn.warn { border-color:#7a5d12; color:var(--warn); }
+.btn.small { padding:3px 9px; font-size:12px; border-radius:6px; }
+
+/* day picker */
+#picker { max-width:1100px; margin:0 auto; padding:34px 20px; }
+#picker h2 { margin:0 0 6px; font-size:24px; }
+#picker p.lead { margin:0 0 22px; color:var(--muted); max-width:760px; }
+.days { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+.day { text-align:left; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; transition:transform .12s,border-color .12s; }
+.day:hover { border-color:var(--accent); transform:translateY(-2px); }
+.day .ba { font-size:12px; letter-spacing:1.4px; color:var(--accent); font-weight:700; }
+.day .date { font-size:21px; font-weight:650; margin:2px 0 10px; }
+.day .row { display:flex; justify-content:space-between; font-size:13px; padding:3px 0; border-top:1px solid var(--line); }
+.day .row b { font-variant-numeric:tabular-nums; }
+.howto { margin-top:26px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 22px; max-width:900px; }
+.howto h3 { margin:0 0 8px; font-size:15px; }
+.howto ol { margin:0; padding-left:20px; } .howto li { margin:5px 0; }
+
+/* kpis */
+#kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; padding:14px 20px 0; }
+.kpi { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:9px 14px; }
+.kpi .k { font-size:11px; letter-spacing:1px; color:var(--muted); text-transform:uppercase; }
+.kpi .v { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; }
+.kpi .s { font-size:12px; color:var(--muted); }
+.kpi.bad .v { color:var(--bad); }
+
+/* main layout */
+#game { display:none; }
+#main { display:grid; grid-template-columns:minmax(0,1fr) 360px; gap:16px; padding:14px 20px 40px; align-items:start; }
+@media (max-width:1180px) { #main { grid-template-columns:1fr; } }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+.card h3 { margin:0 0 8px; font-size:13px; letter-spacing:.8px; text-transform:uppercase; color:var(--muted); font-weight:650; display:flex; align-items:center; gap:10px; }
+.card h3 .sp { flex:1; }
+.sec { display:grid; grid-template-columns:var(--lbl) minmax(0,1fr); gap:0 0; }
+
+/* chart */
+#chartWrap { position:relative; }
+#chart { display:block; width:100%; height:290px; }
+#legend { font-size:12px; padding-right:12px; }
+#legend .li { display:flex; align-items:center; gap:7px; margin:4px 0; color:var(--muted); }
+#legend .sw { width:22px; height:0; border-top:2px solid; }
+#readout { margin-top:10px; font-size:12px; line-height:1.55; border-top:1px solid var(--line); padding-top:8px; }
+#readout b { color:var(--text); font-variant-numeric:tabular-nums; }
+
+/* gantt */
+.ghead, .grow { display:grid; grid-template-columns:var(--lbl) repeat(24,minmax(0,1fr)); align-items:center; }
+.ghead div.h { font-size:10px; text-align:center; color:var(--muted); padding:2px 0; border-left:1px solid transparent; }
+.ghead div.h.step { border-left-color:var(--line); color:var(--text); }
+.grow { height:var(--cell); margin-bottom:2px; position:relative; }
+.grow .lab { display:flex; align-items:center; gap:6px; padding-right:8px; overflow:hidden; font-size:12px; height:100%; cursor:pointer; }
+.grow .lab:hover .id { text-decoration:underline; }
+.grow .lab .dot { width:9px; height:9px; border-radius:3px; flex:none; }
+.grow .lab .id { font-weight:650; flex:none; width:68px; }
+.grow .lab .mw { color:var(--muted); width:46px; text-align:right; flex:none; font-variant-numeric:tabular-nums; }
+.grow .lab .acts { margin-left:auto; display:none; gap:3px; }
+.grow:hover .lab .acts { display:flex; }
+.grow .lab .acts button { font-size:10px; padding:1px 6px; border-radius:5px; border:1px solid var(--line); background:var(--panel2); }
+.grow .lab .acts button:hover { border-color:var(--accent); }
+.grow .lab.sel { background:#1f2a36; border-radius:6px; }
+.c { height:100%; border-left:1px solid #1b222b; background:#10161d; position:relative; user-select:none; }
+.c.step { border-left-color:#2e3947; }
+.c.past { background:#0b0f14; }
+.c.fut { cursor:pointer; }
+.c.fut:hover { filter:brightness(1.35); }
+.c.on { background:color-mix(in srgb,var(--k) 38%, #10161d); box-shadow:inset 0 2px 0 var(--k); }
+.c.past.on { background:color-mix(in srgb,var(--k) calc(30% + var(--o,1) * 55%), #0b0f14); box-shadow:none; }
+.c.edit { outline:2px solid #fff; outline-offset:-2px; z-index:2; }
+.c.trip { background:repeating-linear-gradient(45deg,#4a1a1a,#4a1a1a 4px,#2b1010 4px,#2b1010 8px); }
+.c.now { border-left:2px solid var(--warn); }
+.grow.bad .lab .id { color:var(--bad); }
+.grow.bad::after { content:""; position:absolute; inset:0; border:1px solid var(--bad); border-radius:6px; pointer-events:none; }
+.gnote { font-size:12px; color:var(--muted); margin-top:6px; }
+
+/* battery */
+#batWrap { position:relative; }
+#bat { display:block; width:100%; height:130px; touch-action:none; cursor:ns-resize; }
+
+/* side panel */
+.orderline { display:flex; gap:8px; align-items:baseline; padding:5px 0; border-top:1px solid var(--line); font-size:13px; }
+.orderline:first-child { border-top:0; }
+.orderline .t { font-weight:650; flex:none; }
+.orderline .e { color:var(--bad); font-size:12px; }
+.orderline .okk { color:var(--ok); font-size:12px; }
+.actions { display:grid; gap:8px; margin-top:10px; }
+.simtable { width:100%; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; margin-top:6px; }
+.simtable th,.simtable td { text-align:right; padding:2px 5px; border-bottom:1px solid var(--line); }
+.simtable th:first-child,.simtable td:first-child { text-align:left; }
+.simtable tr.shed td { color:var(--bad); background:#2a1414; }
+.simtable tr.low td { color:var(--warn); }
+.simtable tr.past { display:none; }
+.banner { border-radius:8px; padding:9px 12px; font-size:13px; margin-bottom:8px; }
+.banner.trip { background:#3a1517; border:1px solid #a33; color:#ffb3b3; animation:flash 1.1s ease 2; }
+.banner.info { background:#14232e; border:1px solid #234; }
+.banner.stale { background:#2a2410; border:1px solid #6a5a1a; color:var(--warn); }
+@keyframes flash { 0%,100%{ background:#3a1517 } 50%{ background:#7a1f24 } }
+.loglist { max-height:220px; overflow:auto; font-size:12px; font-variant-numeric:tabular-nums; }
+.loglist .l { padding:4px 0; border-top:1px solid var(--line); }
+.loglist .l:first-child { border-top:0; }
+.detail dl { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; margin:0; font-size:12.5px; }
+.detail dt { color:var(--muted); } .detail dd { margin:0; font-variant-numeric:tabular-nums; }
+
+/* result overlay */
+#overlay { position:fixed; inset:0; background:rgba(5,8,12,.78); display:none; align-items:center; justify-content:center; z-index:50; padding:20px; }
+#overlay .box { background:var(--panel); border:1px solid var(--line); border-radius:16px; max-width:640px; width:100%; max-height:92vh; overflow:auto; padding:26px 28px; }
+.big { font-size:64px; font-weight:750; line-height:1; font-variant-numeric:tabular-nums; }
+.bars .b { display:grid; grid-template-columns:150px 1fr 48px; gap:10px; align-items:center; margin:6px 0; font-size:13px; }
+.bars .track { height:12px; background:#222c37; border-radius:6px; overflow:hidden; }
+.bars .fill { height:100%; background:var(--blue); border-radius:6px; }
+.bars .b.you .fill { background:var(--accent); }
+.bars .b.you { font-weight:650; }
+.bars .v { text-align:right; font-variant-numeric:tabular-nums; }
+.kv { display:grid; grid-template-columns:repeat(2,1fr); gap:6px 24px; margin:16px 0; font-size:13px; }
+.kv div { display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding:3px 0; }
+#toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#26323f; border:1px solid #3a4656; padding:9px 16px; border-radius:10px; font-size:13px; opacity:0; pointer-events:none; transition:opacity .2s; z-index:60; max-width:80vw; }
+#toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ Grid <span>Dispatch</span></h1>
+  <span id="hdrDay" class="muted"></span>
+  <span class="spacer"></span>
+  <button class="btn small" id="btnHow">How to play</button>
+  <button class="btn small" id="btnRestart" style="display:none">Restart this day</button>
+  <button class="btn small" id="btnDays" style="display:none">Other days</button>
+</header>
+
+<div id="picker">
+  <h2>Run the grid for one real day</h2>
+  <p class="lead">Five hard days where the AI models struggled. You order power plants on and off and run the battery, four hours at a time. The real day then plays out and the bill adds up. Keep the lights on, and don't overspend.</p>
+  <div class="days" id="days"></div>
+  <div class="howto" id="howto">
+    <h3>How a shift works</h3>
+    <ol>
+      <li>The day has six steps of <b>4 hours</b>. You start at 00:00.</li>
+      <li>In the plant chart, <b>click or drag cells</b> in the future to switch a plant on or off. Big plants need hours of notice to start (the <b>L</b> number), and once started or stopped they must stay that way for a minimum time. Bad orders are marked red with the reason.</li>
+      <li>Drag on the battery chart to charge (down) or discharge (up).</li>
+      <li><b>Check plan</b> runs a "what if" on the forecast (3 per step, free). <b>Advance</b> applies your orders and lets the real day happen: real demand, wind and solar arrive, and plants can <b>break down</b> without warning.</li>
+      <li>Unserved power costs <b>$5,000 per MWh</b>. Keep spare capacity above the net load, enough that losing your biggest plant (or two) doesn't cause a blackout.</li>
+      <li>Your score is shown at the end, compared with a computer solver that plays with the same information.</li>
+    </ol>
+  </div>
+</div>
+
+<div id="game">
+  <div id="kpis"></div>
+  <div id="main">
+    <div id="left">
+      <div class="card">
+        <h3>Power needed vs. power you've lined up <span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">MW, by hour</span></h3>
+        <div class="sec">
+          <div id="legend"></div>
+          <div id="chartWrap"><svg id="chart"></svg></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Power plants <span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">click or drag future cells to turn on/off</span></h3>
+        <div id="gantt"></div>
+        <div class="gnote" id="gnote"></div>
+      </div>
+      <div class="card">
+        <h3>Battery <span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">drag up to discharge, down to charge</span></h3>
+        <div class="sec">
+          <div id="batInfo" style="font-size:12px;padding-right:12px"></div>
+          <div id="batWrap"><svg id="bat"></svg></div>
+        </div>
+      </div>
+    </div>
+    <div id="side"></div>
+  </div>
+</div>
+
+<div id="overlay"><div class="box" id="resultBox"></div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const H = 24;
+const KIND = {nuclear:"var(--nuclear)", coal:"var(--coal)", cc:"var(--cc)", steam:"var(--steam)", ct:"var(--ct)"};
+const KIND_HEX = {nuclear:"#b388ff", coal:"#a3adb8", cc:"#58a6ff", steam:"#3fb9a0", ct:"#ff9f43"};
+const fmt = (x, d=0) => Number(x).toLocaleString("en-US", {minimumFractionDigits:d, maximumFractionDigits:d});
+const money = x => "$" + fmt(x);
+const hh = h => String(h).padStart(2, "0") + ":00";
+
+let S = null;            // server view of the shift
+let pend = {units:{}, bat:null};   // edits not yet applied
+let sim = null;          // last "check plan" result
+let simSig = "";
+let val = {errs:{}, bat:null};     // validation messages from the server
+let report = null;       // last advance report
+let selUnit = null;
+let hover = null;
+let busy = false;
+let days = [];
+
+// ------------------------------------------------------------------ api
+async function api(path, body) {
+  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body || {})});
+  return r.json();
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+// ------------------------------------------------------------------ picker
+async function init() {
+  days = await (await fetch("/api/days")).json();
+  $("#days").innerHTML = days.map((d, i) => `
+    <button class="day" data-i="${i}">
+      <div class="ba">${d.ba}</div>
+      <div class="date">${d.date}</div>
+      <div class="row"><span class="muted">Plants that break</span><b>${d.trips}</b></div>
+      ${Object.entries(d.models).map(([m, s]) => `<div class="row"><span class="muted">${m}</span><b>${s.toFixed(2)}</b></div>`).join("")}
+    </button>`).join("");
+  $("#days").onclick = e => { const b = e.target.closest(".day"); if (b) start(days[+b.dataset.i].id); };
+}
+async function start(id) {
+  S = await api("/api/new", {task:id});
+  pend = {units:{}, bat:null}; sim = null; simSig = ""; val = {errs:{}, bat:null}; report = null; selUnit = null; hover = null;
+  $("#picker").style.display = "none"; $("#game").style.display = "block";
+  $("#btnRestart").style.display = $("#btnDays").style.display = "";
+  $("#overlay").style.display = "none";
+  $("#hdrDay").textContent = `${S.ba} · ${S.date}`;
+  render();
+}
+$("#btnDays").onclick = () => { $("#game").style.display = "none"; $("#picker").style.display = "block"; $("#overlay").style.display = "none"; $("#btnRestart").style.display = $("#btnDays").style.display = "none"; $("#hdrDay").textContent = ""; };
+$("#btnRestart").onclick = () => { if (S && (S.now === 0 || confirm("Restart this day from 00:00?"))) start(S.id); };
+$("#btnHow").onclick = () => { $("#btnDays").onclick(); $("#howto").scrollIntoView(); };
+
+// ------------------------------------------------------------------ orders
+function intervals(x, from) {
+  const out = []; let h = from;
+  while (h < H) { if (x[h]) { let e = h; while (e < H && x[e]) e++; out.push([h, e]); h = e; } else h++; }
+  return out;
+}
+function unitSched(u) { return pend.units[u.id] || u.sched; }
+function buildOrders() {
+  const o = [];
+  for (const u of S.units) {
+    const p = pend.units[u.id]; if (!p) continue;
+    let diff = false; for (let h = S.now; h < H; h++) if (p[h] !== u.sched[h]) diff = true;
+    if (diff) o.push({unit:u.id, on:intervals(p, S.now)});
+  }
+  if (pend.bat) {
+    const d = {};
+    for (let h = S.now; h < H; h++) if (Math.abs(pend.bat[h] - S.battery_plan[h]) > 0.01) d[h] = pend.bat[h];
+    if (Object.keys(d).length) o.push({battery:d});
+  }
+  return o;
+}
+function describe(o) {
+  if (o.battery) { const hs = Object.keys(o.battery).map(Number).sort((a,b)=>a-b); return `Battery: ${hs.length} hour${hs.length>1?"s":""} changed (${hh(hs[0])}…)`; }
+  const u = S.units.find(x => x.id === o.unit), cur = u.sched;
+  const parts = [];
+  for (const [s, e] of intervals(unitSched(u), S.now)) parts.push(`${String(s).padStart(2,"0")}–${String(e).padStart(2,"0")}`);
+  return `${o.unit}: on ${parts.length ? parts.join(", ") : "never"} (from ${hh(S.now)})`;
+}
+let vTimer = null;
+function scheduleValidate() {
+  clearTimeout(vTimer);
+  vTimer = setTimeout(async () => {
+    const orders = buildOrders();
+    if (!orders.length) { val = {errs:{}, bat:null}; render(); return; }
+    const sig = JSON.stringify(orders);
+    const r = await api("/api/validate", {sid:S.sid, orders});
+    if (sig !== JSON.stringify(buildOrders())) return;   // edited again while waiting: a newer check is coming
+    val = {errs:{}, bat:null};
+    (r.results || []).forEach(x => { if (x.ok) return; if (x.order.unit) val.errs[x.order.unit] = x.msg; else val.bat = x.msg; });
+    render();
+  }, 180);
+}
+function edited() { render(); scheduleValidate(); }
+
+// ------------------------------------------------------------------ gantt interaction
+let paint = null;   // {uid, val}
+function setCell(u, h, v) {
+  const p = pend.units[u.id] || (pend.units[u.id] = [...u.sched]);
+  p[h] = v;
+  if (p.every((x, i) => i < S.now || x === u.sched[i])) delete pend.units[u.id];
+}
+$("#gantt").addEventListener("mousedown", e => {
+  const c = e.target.closest(".c.fut"); if (!c) return;
+  e.preventDefault();
+  const u = S.units.find(x => x.id === c.dataset.u), h = +c.dataset.h;
+  if (u.tripped !== null) return;
+  const v = unitSched(u)[h] ? 0 : 1;
+  paint = {uid:u.id, val:v}; setCell(u, h, v); edited();
+});
+$("#gantt").addEventListener("mouseover", e => {
+  const c = e.target.closest(".c"); if (!c) return;
+  hover = +c.dataset.h; updateReadout();
+  if (!paint || !c.classList.contains("fut") || c.dataset.u !== paint.uid) return;
+  const u = S.units.find(x => x.id === paint.uid); setCell(u, +c.dataset.h, paint.val); edited();
+});
+window.addEventListener("mouseup", () => { paint = null; batPaint = false; });
+$("#gantt").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]");
+  if (b) {
+    const u = S.units.find(x => x.id === b.dataset.u), a = b.dataset.act;
+    if (a === "reset") delete pend.units[u.id];
+    else {
+      const p = [...u.sched], now = S.now;
+      if (a === "stop") { const from = u.can_stop_from ?? now; for (let h = from; h < H; h++) p[h] = 0; for (let h = now; h < from; h++) p[h] = 1; }
+      else { const from = u.can_start_from ?? now; for (let h = now; h < from; h++) p[h] = 0; for (let h = from; h < H; h++) p[h] = 1; }
+      pend.units[u.id] = p;
+    }
+    edited(); return;
+  }
+  const l = e.target.closest(".lab"); if (l) { selUnit = l.dataset.u; render(); }
+});
+
+// ------------------------------------------------------------------ battery interaction
+let batPaint = false;
+function batGeom() {
+  const svg = $("#bat"), w = svg.clientWidth, h = svg.clientHeight; return {w, h, cw:w / H, mid:h / 2};
+}
+function batFromEvent(e) {
+  const g = batGeom(), r = $("#bat").getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const hour = Math.floor(x / g.cw);
+  let mw = ((g.mid - y) / (g.mid - 8)) * S.battery.power;
+  mw = Math.max(-S.battery.power, Math.min(S.battery.power, mw));
+  mw = Math.round(mw / 5) * 5; if (Math.abs(mw) < S.battery.power * 0.07) mw = 0;
+  return {hour, mw};
+}
+function batSet(e) {
+  const {hour, mw} = batFromEvent(e);
+  if (hour < S.now || hour >= H) return;
+  if (!pend.bat) pend.bat = [...S.battery_plan];
+  pend.bat[hour] = mw; edited();
+}
+$("#bat").addEventListener("mousedown", e => { e.preventDefault(); batPaint = true; batSet(e); });
+$("#bat").addEventListener("mousemove", e => { const {hour} = batFromEvent(e); if (hour >= 0 && hour < H) { hover = hour; updateReadout(); } if (batPaint) batSet(e); });
+
+// ------------------------------------------------------------------ series
+function series() {
+  const out = [];
+  for (let h = 0; h < H; h++) {
+    const on = S.units.filter(u => (h < S.now ? u.real_on[h] : unitSched(u)[h]));
+    const pm = on.map(u => u.pmax).sort((a, b) => b - a);
+    out.push({
+      cap:on.reduce((a, u) => a + u.pmax, 0), floor:on.reduce((a, u) => a + u.pmin, 0),
+      n1:pm.length ? on.reduce((a, u) => a + u.pmax, 0) - pm[0] : 0,
+      n2:pm.length ? on.reduce((a, u) => a + u.pmax, 0) - pm[0] - (pm[1] || 0) : 0,
+      dem:S.demand[h], ren:S.renew[h], net:S.demand[h] - S.renew[h],
+    });
+  }
+  return out;
+}
+function batProjection() {
+  const b = S.battery, plan = pend.bat || S.battery_plan, soc = [S.soc]; let s = S.soc;
+  const bp = [];
+  for (let h = S.now; h < H; h++) {
+    let p = plan[h];
+    p = p > 0 ? Math.min(p, s * b.eff) : Math.max(p, -(b.energy - s) / b.eff);
+    s -= p > 0 ? p / b.eff : p * b.eff; s = Math.min(Math.max(s, 0), b.energy);
+    soc.push(s); bp.push(p);
+  }
+  return {soc, bp};
+}
+
+// ------------------------------------------------------------------ render
+function render() {
+  if (!S) return;
+  renderKpis(); renderChart(); renderGantt(); renderBattery(); renderSide();
+  if (S.done) showResult();
+}
+function renderKpis() {
+  const c = S.cost, budget = S.sim_per_step;
+  $("#kpis").innerHTML = `
+    <div class="kpi"><div class="k">Clock</div><div class="v">${S.done ? "24:00" : hh(S.now)}</div><div class="s">${S.done ? "day over" : `step ${S.now / S.step + 1} of ${H / S.step}`}</div></div>
+    <div class="kpi"><div class="k">Cost so far</div><div class="v">${money(c.total)}</div><div class="s">fuel ${money(c.fuel)} · starts ${money(c.startup)}</div></div>
+    <div class="kpi ${S.shed_mwh > 0 ? "bad" : ""}"><div class="k">Unserved</div><div class="v">${fmt(S.shed_mwh, 1)} MWh</div><div class="s">${S.shed_mwh > 0 ? money(c.shed) + " in penalties" : "lights are on"}</div></div>
+    <div class="kpi"><div class="k">Battery</div><div class="v">${fmt(S.soc)} MWh</div><div class="s">of ${fmt(S.battery.energy)} · ${fmt(S.battery.power)} MW</div></div>
+    <div class="kpi"><div class="k">Checks left</div><div class="v">${S.sim_left} / ${budget}</div><div class="s">this step</div></div>`;
+}
+
+function renderChart() {
+  const svg = $("#chart"), W = svg.clientWidth || 800, Ht = 290;
+  svg.setAttribute("viewBox", `0 0 ${W} ${Ht}`);
+  const sr = series(), cw = W / H, top = 14, bot = Ht - 24;
+  const maxV = Math.max(...sr.map(s => Math.max(s.cap, s.dem))) * 1.08;
+  const step = maxV > 4000 ? 1000 : maxV > 2000 ? 500 : 250, ymax = Math.ceil(maxV / step) * step;
+  const y = v => bot - (v / ymax) * (bot - top), x = h => h * cw;
+  let g = "";
+  // step bands and now
+  for (let h = 0; h < H; h++) {
+    if (h < S.now) g += `<rect x="${x(h)}" y="${top}" width="${cw}" height="${bot - top}" fill="#0a0e13"/>`;
+    if (h % S.step === 0) g += `<line x1="${x(h)}" x2="${x(h)}" y1="${top}" y2="${bot}" stroke="#2e3947"/>`;
+    g += `<text x="${x(h) + cw / 2}" y="${Ht - 8}" text-anchor="middle" fill="${h % S.step === 0 ? "#c4cdd8" : "#6d7a8a"}" font-size="10">${String(h).padStart(2, "0")}</text>`;
+  }
+  for (let v = 0; v <= ymax; v += step) {
+    g += `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#1e2630"/><text x="4" y="${y(v) - 3}" fill="#6d7a8a" font-size="10">${fmt(v)}</text>`;
+  }
+  const stepPath = key => sr.map((s, h) => `${h === 0 ? "M" : "L"}${x(h)},${y(s[key])} L${x(h + 1)},${y(s[key])}`).join(" ");
+  // capacity area
+  g += `<path d="${stepPath("cap")} L${W},${bot} L0,${bot} Z" fill="#3fb9a0" opacity=".13"/>`;
+  g += `<path d="${stepPath("cap")}" fill="none" stroke="#3fb9a0" stroke-width="2.2"/>`;
+  g += `<path d="${stepPath("n1")}" fill="none" stroke="#3fb9a0" stroke-width="1.5" stroke-dasharray="5 4" opacity=".9"/>`;
+  g += `<path d="${stepPath("n2")}" fill="none" stroke="#f0b429" stroke-width="1.5" stroke-dasharray="5 4" opacity=".9"/>`;
+  g += `<path d="${stepPath("floor")}" fill="none" stroke="#8b98a8" stroke-width="1.2" stroke-dasharray="2 3"/>`;
+  // net load + demand: solid for actual, dashed for forecast
+  const lineSeg = (key, from, to, col, dash) => {
+    if (from >= to) return "";
+    let d = ""; for (let h = from; h < to; h++) d += `${h === from ? "M" : "L"}${x(h)},${y(sr[h][key])} L${x(h + 1)},${y(sr[h][key])} `;
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2.2" ${dash ? 'stroke-dasharray="6 4"' : ""}/>`;
+  };
+  g += lineSeg("net", 0, S.now, "#58a6ff", false) + lineSeg("net", S.now, H, "#58a6ff", true);
+  g += lineSeg("dem", 0, S.now, "#e6edf3", false) + lineSeg("dem", S.now, H, "#e6edf3", true);
+  // realised shed
+  S.log.forEach(r => r.hours.forEach(hr => { if (hr.shed > 0.05) g += `<rect x="${x(hr.hour)}" y="${top}" width="${cw}" height="${bot - top}" fill="#ff6161" opacity=".28"/><text x="${x(hr.hour) + cw / 2}" y="${top + 12}" text-anchor="middle" fill="#ff9a9a" font-size="10" font-weight="700">${fmt(hr.shed)}</text>`; }));
+  // simulated shed (fresh result only)
+  if (sim && !sim.error && simSig === JSON.stringify(buildOrders()))
+    sim.rows.forEach(r => { if (r.shed > 0.05) g += `<rect x="${x(r.hour)}" y="${top}" width="${cw}" height="${bot - top}" fill="url(#hatch)" opacity=".8"/><text x="${x(r.hour) + cw / 2}" y="${top + 24}" text-anchor="middle" fill="#ffb86b" font-size="10" font-weight="700">${fmt(r.shed)}?</text>`; });
+  if (!S.done) g += `<line x1="${x(S.now)}" x2="${x(S.now)}" y1="${top - 6}" y2="${bot}" stroke="#f0b429" stroke-width="2"/><text x="${x(S.now) + 4}" y="${top + 3}" fill="#f0b429" font-size="10" font-weight="700">NOW</text>`;
+  if (hover !== null) g += `<rect x="${x(hover)}" y="${top}" width="${cw}" height="${bot - top}" fill="#fff" opacity=".06"/>`;
+  svg.innerHTML = `<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ff9f43" opacity=".15"/><line x1="0" y1="0" x2="0" y2="6" stroke="#ff9f43" stroke-width="2.4"/></pattern></defs>` + g;
+  $("#legend").innerHTML = [
+    ["#e6edf3", "Demand", "solid = real, dashed = forecast"], ["#58a6ff", "Net load", "demand minus wind and solar; your plants must cover this"],
+    ["#3fb9a0", "Capacity you've lined up", "sum of max output of plants that are on"], ["#3fb9a0;border-top-style:dashed", "…minus biggest plant", "reserve if it breaks (N-1)"],
+    ["#f0b429;border-top-style:dashed", "…minus two biggest", "reserve if two break (N-2)"], ["#8b98a8;border-top-style:dotted", "Minimum output", "plants can't go below this: too low = waste"],
+  ].map(([c, t, d]) => `<div class="li"><span class="sw" style="border-color:${c}"></span><span><b style="color:var(--text);font-weight:600">${t}</b><br><span style="font-size:11px">${d}</span></span></div>`).join("") + `<div id="readout"></div>`;
+  updateReadout();
+}
+$("#chartWrap").addEventListener("mousemove", e => {
+  const r = $("#chart").getBoundingClientRect(); const h = Math.floor((e.clientX - r.left) / (r.width / H));
+  if (h >= 0 && h < H && h !== hover) { hover = h; renderChart(); }
+});
+$("#chartWrap").addEventListener("mouseleave", () => { hover = null; renderChart(); });
+function updateReadout() {
+  const el = $("#readout"); if (!el || !S) return;
+  if (hover === null) { el.innerHTML = `<span class="muted">Hover an hour to read the numbers.</span>`; return; }
+  const s = series()[hover], past = hover < S.now;
+  el.innerHTML = `<b>${hh(hover)}</b> ${past ? "(played)" : "(ahead)"}<br>
+    Demand <b>${fmt(s.dem)}</b> · wind+solar <b>${fmt(s.ren)}</b><br>Net load <b>${fmt(s.net)}</b><br>
+    Capacity <b>${fmt(s.cap)}</b> (spare <b>${fmt(s.cap - s.net)}</b>)<br>
+    If biggest breaks <b style="color:${s.n1 < s.net ? "var(--bad)" : "var(--ok)"}">${fmt(s.n1 - s.net)}</b><br>
+    If two break <b style="color:${s.n2 < s.net ? "var(--warn)" : "var(--ok)"}">${fmt(s.n2 - s.net)}</b><br>
+    Min output <b>${fmt(s.floor)}</b>${s.floor > s.net ? ` <span style="color:var(--warn)">(too much)</span>` : ""}`;
+}
+
+function renderGantt() {
+  let html = `<div class="ghead"><div></div>${Array.from({length:H}, (_, h) => `<div class="h ${h % S.step === 0 ? "step" : ""}">${String(h).padStart(2, "0")}</div>`).join("")}</div>`;
+  for (const u of S.units) {
+    const sched = unitSched(u), bad = val.errs[u.id];
+    const nowOn = u.sched[S.now] || u.on_now;
+    const lab = `<div class="lab ${selUnit === u.id ? "sel" : ""}" data-u="${u.id}" title="${u.id} (${u.kind}) — ${bad || "click for details"}">
+      <span class="dot" style="background:${KIND[u.kind]}"></span><span class="id">${u.id}</span><span class="mw">${fmt(u.pmax)}</span>
+      <span class="muted" style="font-size:11px">L${u.lead}</span>
+      <span class="acts">${u.tripped === null && !S.done ? `<button data-act="${nowOn ? "stop" : "start"}" data-u="${u.id}" title="${nowOn ? "Stop at the earliest allowed hour" : "Start at the earliest allowed hour and run to the end"}">${nowOn ? "stop" : "start"}</button><button data-act="reset" data-u="${u.id}" title="Undo edits on this plant">↺</button>` : ""}</span></div>`;
+    let cells = "";
+    for (let h = 0; h < H; h++) {
+      const past = h < S.now, tr = u.tripped !== null && h >= u.tripped;
+      const on = past ? u.real_on[h] : sched[h];
+      const ed = !past && pend.units[u.id] && pend.units[u.id][h] !== u.sched[h];
+      const cls = ["c", h % S.step === 0 ? "step" : "", past ? "past" : "fut", on && !tr ? "on" : "", tr && !on ? "trip" : "", ed ? "edit" : "", h === S.now && !S.done ? "now" : ""].join(" ");
+      const o = past && on ? Math.max(0.1, u.real_p[h] / u.pmax) : 1;
+      const tip = past ? `${hh(h)} ${on ? `on, ${fmt(u.real_p[h])} MW` : "off"}` : tr ? "tripped" : `${hh(h)} ${on ? "on" : "off"}`;
+      cells += `<div class="${cls}" style="--k:${KIND[u.kind]};--o:${o}" data-u="${u.id}" data-h="${h}" title="${tip}"></div>`;
+    }
+    html += `<div class="grow ${bad ? "bad" : ""}">${lab}${cells}</div>`;
+  }
+  $("#gantt").innerHTML = html;
+  $("#gantt").style.setProperty("--cell", "26px");
+  $("#gnote").innerHTML = S.done ? "" : `Colors: <span style="color:var(--nuclear)">■</span> nuclear <span style="color:var(--coal)">■</span> coal <span style="color:var(--cc)">■</span> combined-cycle <span style="color:var(--steam)">■</span> steam <span style="color:var(--ct)">■</span> gas turbine. <b>L</b> = hours of notice to start. White outline = an edit you haven't applied yet.`;
+}
+
+function renderBattery() {
+  const svg = $("#bat"), g = batGeom(), plan = pend.bat || S.battery_plan, pr = batProjection();
+  svg.setAttribute("viewBox", `0 0 ${g.w} ${g.h}`);
+  const P = S.battery.power, sc = (g.mid - 8) / P;
+  let s = `<line x1="0" x2="${g.w}" y1="${g.mid}" y2="${g.mid}" stroke="#3a4656"/>`;
+  s += `<text x="4" y="12" fill="#6d7a8a" font-size="10">discharge +${fmt(P)} MW</text><text x="4" y="${g.h - 4}" fill="#6d7a8a" font-size="10">charge −${fmt(P)} MW</text>`;
+  for (let h = 0; h < H; h++) {
+    const x0 = h * g.cw;
+    if (h % S.step === 0) s += `<line x1="${x0}" x2="${x0}" y1="0" y2="${g.h}" stroke="#2e3947"/>`;
+    if (h < S.now) { const r = S.log.flatMap(l => l.hours).find(q => q.hour === h); const b = r ? r.battery : 0; s += `<rect x="${x0 + 3}" y="${b > 0 ? g.mid - b * sc : g.mid}" width="${g.cw - 6}" height="${Math.abs(b) * sc}" fill="#5b6675" opacity=".7"/>`; continue; }
+    const v = plan[h], changed = pend.bat && Math.abs(plan[h] - S.battery_plan[h]) > 0.01;
+    if (Math.abs(v) > 0.5) s += `<rect x="${x0 + 3}" y="${v > 0 ? g.mid - v * sc : g.mid}" width="${g.cw - 6}" height="${Math.abs(v) * sc}" fill="${v > 0 ? "#f0b429" : "#58a6ff"}" ${changed ? 'stroke="#fff" stroke-width="2"' : ""} opacity=".9"/>`;
+    else s += `<rect x="${x0 + 3}" y="${g.mid - 1.5}" width="${g.cw - 6}" height="3" fill="#3a4656" ${changed ? 'stroke="#fff"' : ""}/>`;
+  }
+  // charge line (MWh) on 0..energy across the whole height
+  const E = S.battery.energy; let d = "";
+  pr.soc.forEach((c, i) => { d += `${i ? "L" : "M"}${(S.now + i) * g.cw},${g.h - 4 - (c / E) * (g.h - 8)} `; });
+  s += `<path d="${d}" fill="none" stroke="#3fb950" stroke-width="2" stroke-dasharray="4 3" opacity=".9"/>`;
+  if (!S.done) s += `<line x1="${S.now * g.cw}" x2="${S.now * g.cw}" y1="0" y2="${g.h}" stroke="#f0b429" stroke-width="2"/>`;
+  svg.innerHTML = s;
+  const endSoc = pr.soc[pr.soc.length - 1];
+  $("#batInfo").innerHTML = `<div class="li" style="display:flex;gap:7px;color:var(--muted)"><span style="color:#f0b429">■</span> discharge (sends power out)</div>
+    <div style="display:flex;gap:7px;color:var(--muted)"><span style="color:#58a6ff">■</span> charge (takes power in)</div>
+    <div style="display:flex;gap:7px;color:var(--muted)"><span style="color:#3fb950">┅</span> charge level (0–${fmt(E)} MWh)</div>
+    <div style="margin-top:8px"><button class="btn small" id="batIdle">Idle for the rest of the day</button> ${pend.bat ? `<button class="btn small" id="batReset">↺</button>` : ""}</div>
+    <div class="muted" style="margin-top:6px">Ends the day at about <b style="color:var(--text)">${fmt(endSoc)}</b> MWh. 96% efficient each way.</div>`;
+  const idle = $("#batIdle"); if (idle) idle.onclick = () => { pend.bat = [...S.battery_plan]; for (let h = S.now; h < H; h++) pend.bat[h] = 0; edited(); };
+  const rs = $("#batReset"); if (rs) rs.onclick = () => { pend.bat = null; edited(); };
+}
+
+function renderSide() {
+  const orders = buildOrders(), sig = JSON.stringify(orders), nErr = Object.keys(val.errs).length + (val.bat ? 1 : 0);
+  let h = "";
+  if (report) {
+    if (report.trips.length) h += `<div class="banner trip">⚠ <b>${report.trips.join(" and ")}</b> broke down during ${hh(report.from)}–${hh(report.to)} and are out for the rest of the day.</div>`;
+    const shed = report.hours.reduce((a, x) => a + x.shed, 0);
+    h += `<div class="banner info">Ran <b>${hh(report.from)}–${hh(report.to)}</b>. ${shed > 0.05 ? `<b style="color:var(--bad)">${fmt(shed, 1)} MWh unserved.</b>` : "All demand served."}</div>`;
+  }
+  h += `<div class="card"><h3>Your orders ${orders.length ? `<span class="sp"></span><button class="btn small" id="discard">Discard</button>` : ""}</h3>`;
+  if (!orders.length) h += `<div class="muted">No changes yet. Plants keep their current schedule. Click cells in the plant chart or drag on the battery.</div>`;
+  else h += orders.map(o => {
+    const e = o.unit ? val.errs[o.unit] : val.bat;
+    return `<div class="orderline"><span class="t">${describe(o)}</span></div>${e ? `<div class="e orderline" style="border:0;padding-top:0"><span class="e">✗ ${e}</span></div>` : ""}`;
+  }).join("");
+  const stale = sim && !sim.error && simSig !== sig;
+  h += `<div class="actions">
+    <button class="btn" id="bCheck" ${S.sim_left <= 0 || S.done || busy ? "disabled" : ""}>Check plan on the forecast (${S.sim_left} left)</button>
+    <button class="btn" id="bApply" ${!orders.length || S.done || busy ? "disabled" : ""}>Apply orders now</button>
+    <button class="btn primary" id="bAdv" ${S.done || busy ? "disabled" : ""}>Advance to ${S.done ? "—" : hh(Math.min(H, S.now + S.step))} →</button>
+  </div>${nErr ? `<div class="gnote" style="color:var(--bad)">${nErr} order${nErr > 1 ? "s" : ""} will be refused. Advancing will stop until fixed.</div>` : ""}</div>`;
+
+  if (sim) {
+    if (sim.error) h += `<div class="card"><h3>Check</h3><div class="muted">${sim.error}</div></div>`;
+    else {
+      const rows = sim.rows.filter(r => r.hour >= S.now);
+      h += `<div class="card"><h3>Check result ${stale ? `<span class="sp"></span><span style="color:var(--warn);text-transform:none;letter-spacing:0">out of date</span>` : ""}</h3>
+        <div style="opacity:${stale ? .5 : 1}">If the forecast is exactly right, the rest of the day costs <b>${money(sim.cost)}</b> with <b style="color:${sim.shed_mwh > 0.05 ? "var(--bad)" : "var(--ok)"}">${fmt(sim.shed_mwh, 1)} MWh</b> unserved.
+        <div class="muted" style="font-size:12px;margin-top:4px">It assumes no breakdowns, so spare power is up to you. "Spare" = ramp-limited headroom of plants that are on.</div>
+        <table class="simtable"><tr><th>Hour</th><th>Demand</th><th>Unserved</th><th>Spare</th></tr>
+        ${rows.map(r => `<tr class="${r.shed > 0.05 ? "shed" : r.reserve < 0.05 * r.demand ? "low" : ""}"><td>${hh(r.hour)}</td><td>${fmt(r.demand)}</td><td>${fmt(r.shed, 1)}</td><td>${fmt(r.reserve)}</td></tr>`).join("")}</table></div></div>`;
+    }
+  }
+
+  const u = S.units.find(x => x.id === selUnit);
+  if (u) h += `<div class="card detail"><h3>${u.id} <span class="sp"></span><span style="color:${KIND[u.kind]};text-transform:none;letter-spacing:0">${u.kind}</span></h3><dl>
+    <dt>Output range</dt><dd>${fmt(u.pmin)}–${fmt(u.pmax)} MW</dd><dt>Ramp</dt><dd>${fmt(u.ramp)} MW per hour</dd>
+    <dt>Notice to start</dt><dd>${u.lead} h</dd><dt>Must stay on</dt><dd>≥ ${u.min_up} h</dd><dt>Must stay off</dt><dd>≥ ${u.min_down} h</dd>
+    <dt>Start-up cost</dt><dd>${money(u.startup_cost)}</dd><dt>Running cost</dt><dd>${money(u.cost_pmin)}/h at min, about $${u.marginal}/MWh at max</dd>
+    <dt>Right now</dt><dd>${u.tripped !== null ? `<span style="color:var(--bad)">tripped at ${hh(u.tripped)}</span>` : u.on_now ? `on, ${fmt(u.output)} MW${u.can_stop_from !== null ? `; can stop from ${hh(u.can_stop_from)}` : ""}` : `off${u.can_start_from !== null ? `; can start from ${hh(u.can_start_from)}` : ""}`}</dd></dl></div>`;
+
+  if (S.log.length) h += `<div class="card"><h3>What happened</h3><div class="loglist">${[...S.log].reverse().map(r => {
+    const sh = r.hours.reduce((a, x) => a + x.shed, 0), dm = r.hours.reduce((a, x) => a + x.demand, 0);
+    return `<div class="l"><b>${hh(r.from)}–${hh(r.to)}</b> · demand ${fmt(dm / r.hours.length)} MW avg · ${sh > 0.05 ? `<span style="color:var(--bad)">${fmt(sh, 1)} MWh unserved</span>` : "served"}${r.trips.length ? ` · <span style="color:var(--bad)">${r.trips.join(", ")} tripped</span>` : ""}</div>`;
+  }).join("")}</div></div>`;
+  $("#side").innerHTML = h;
+  const b = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+  b("#discard", () => { clearTimeout(vTimer); pend = {units:{}, bat:null}; val = {errs:{}, bat:null}; render(); });
+  b("#bCheck", doCheck); b("#bApply", doApply); b("#bAdv", doAdvance);
+}
+
+// ------------------------------------------------------------------ actions
+async function doCheck() {
+  busy = true; const orders = buildOrders();
+  const r = await api("/api/simulate", {sid:S.sid, orders}); busy = false;
+  if (r.error) { sim = {error:r.error}; toast(r.error); }
+  else { sim = r; simSig = JSON.stringify(orders); S = r.state; }
+  render();
+}
+function afterResults(results) {
+  const failed = {};
+  results.forEach(x => { if (!x.ok) failed[x.order.unit || "battery"] = x.msg; });
+  results.forEach(x => { if (x.ok) { if (x.order.unit) delete pend.units[x.order.unit]; else pend.bat = null; } });
+  val = {errs:Object.fromEntries(Object.entries(failed).filter(([k]) => k !== "battery")), bat:failed.battery || null};
+  return Object.keys(failed).length;
+}
+async function doApply() {
+  busy = true; const r = await api("/api/act", {sid:S.sid, orders:buildOrders()}); busy = false;
+  S = r.state; const bad = afterResults(r.results);
+  toast(bad ? `${bad} order${bad > 1 ? "s were" : " was"} refused` : "Orders applied"); render();
+}
+async function doAdvance() {
+  const orders = buildOrders();
+  if (S.now + S.step < H && !orders.length && !S.units.some(u => u.sched[S.now]) ) { /* nothing on at all */ }
+  busy = true; const r = await api("/api/advance", {sid:S.sid, orders}); busy = false;
+  S = r.state; const bad = afterResults(r.results || []);
+  if (!r.advanced) { toast(`${bad} order${bad > 1 ? "s were" : " was"} refused, so the clock did not move`); render(); return; }
+  sim = null; simSig = ""; hover = null;
+  const last = S.log[S.log.length - 1]; report = last;
+  render();
+  if (last.trips.length) toast(`${last.trips.join(" and ")} tripped!`);
+}
+
+// ------------------------------------------------------------------ result
+function showResult() {
+  const r = S.result; if (!r) return;
+  const rows = [["You", r.score, true]];
+  Object.entries(r.models || {}).forEach(([m, v]) => rows.push([m + " (one run)", v]));
+  Object.entries(r.baseline_scores || {}).forEach(([p, v]) => rows.push([{rolling:"Solver, keeps 1 plant spare", rolling2:"Solver, keeps 2 plants spare (reference)", hindsight:"Solver that knows the future", static:"Midnight plan, never changed", myopic:"Short-sighted solver", nothing:"Do nothing"}[p] || p, v]));
+  rows.sort((a, b) => b[1] - a[1]);
+  $("#resultBox").innerHTML = `
+    <div class="muted" style="letter-spacing:1px;font-size:12px">${S.ba} · ${S.date} — SHIFT COMPLETE</div>
+    <div style="display:flex;align-items:baseline;gap:16px;margin:8px 0 2px"><div class="big" style="color:${r.score > .7 ? "var(--ok)" : r.score > .3 ? "var(--warn)" : "var(--bad)"}">${r.score.toFixed(2)}</div><div class="muted">score = reliability ${r.R.toFixed(2)} × economy ${r.E.toFixed(2)}</div></div>
+    <div class="kv">
+      <div><span class="muted">Your cost</span><b>${money(r.cost)}</b></div><div><span class="muted">Reference cost</span><b>${money(r.reference_cost)}</b></div>
+      <div><span class="muted">Unserved</span><b>${fmt(r.shed_mwh, 1)} MWh</b></div><div><span class="muted">Reference unserved</span><b>${fmt(r.reference_shed_mwh, 1)} MWh</b></div>
+      <div><span class="muted">Fuel</span><b>${money(r.parts.fuel)}</b></div><div><span class="muted">Start-ups (${r.starts})</span><b>${money(r.parts.startup)}</b></div>
+      <div><span class="muted">Blackout penalty</span><b>${money(r.parts.shed)}</b></div><div><span class="muted">Wasted output</span><b>${money(r.parts.dump)}</b></div>
+    </div>
+    <div class="bars">${rows.map(([n, v, you]) => `<div class="b ${you ? "you" : ""}"><span>${n}</span><span class="track"><span class="fill" style="display:block;width:${Math.max(1, v * 100)}%"></span></span><span class="v">${v.toFixed(2)}</span></div>`).join("")}</div>
+    <div style="display:flex;gap:10px;margin-top:20px;flex-wrap:wrap"><button class="btn primary" id="rAgain">Play this day again</button><button class="btn" id="rOther">Pick another day</button><button class="btn" id="rView">Look at the board</button></div>`;
+  $("#overlay").style.display = "flex";
+  $("#rAgain").onclick = () => start(S.id);
+  $("#rOther").onclick = () => $("#btnDays").onclick();
+  $("#rView").onclick = () => { $("#overlay").style.display = "none"; };
+}
+
+window.addEventListener("resize", () => { if (S) { renderChart(); renderBattery(); } });
+init();
+</script>
+</body>
+</html>
